@@ -41,13 +41,16 @@ declare module 'irc-framework' {
     userlist: (event: UserListEvent) => void;
     privmsg: (event: MessageEvent) => void;
     close: () => void;
-    socket_error: (error: Error) => void;
     nick_in_use: (event: { nick: string }) => void;
+    raw: (event: { line: string; from_server: boolean }) => void;
+    'socket error': (error: Error) => void;
   }
 
   export class Client {
     constructor(options?: Partial<ConnectOptions>);
     connect(options?: Partial<ConnectOptions>): void;
+    /** Send one raw line. A single string argument is written unchanged. */
+    raw(line: string): void;
     join(channel: string, key?: string): void;
     say(target: string, message: string): void;
     quit(message?: string): void;

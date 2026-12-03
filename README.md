@@ -1,4 +1,4 @@
-# irc-reborn
+﻿# irc-reborn
 
 TypeScript monorepo (npm workspaces). This commit contains structure, configs and scripts only; there is no feature code yet.
 
@@ -37,6 +37,16 @@ Copy `.env.example` to `.env`.
 | `IRC_PORT`    | IRC server port              | `6667`                 |
 | `LLM_API_KEY` | API key for the LLM provider | (empty)                |
 | `DB_PATH`     | SQLite database file         | `./data/irc-reborn.db` |
+
+## IRC protocol layer
+
+Spec: `.kiro/specs/irc-protocol/`. The server connects to IRC with `irc-framework` and streams events to browsers over WebSocket.
+
+- `server/src/irc/`: pure parser, mapper, serializer and backoff, plus `IrcConnection` (reconnects with exponential backoff and jitter).
+- `server/src/gateway/`: Fastify + `ws` gateway. Browsers connect to `ws://127.0.0.1:3000/ws` and receive `ServerEvent` JSON. They send `{"type":"send_message","channel":"#general","text":"hi"}` or `{"type":"join_channel","channel":"#general"}`. `GET /health` returns the IRC state.
+- Settings come from the environment (see `.env.example`). The server does not read `.env` itself, so export the variables or rely on the defaults, which match the dev IRC server.
+
+Run both: `npm run irc:up` in one terminal, `npm run dev -w server` in another.
 
 ## Scripts
 

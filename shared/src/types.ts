@@ -38,3 +38,18 @@ export type ChannelEvent =
   | { type: 'quit'; channel: string; nick: string; timestamp: string; reason?: string }
   | { type: 'nick'; channel: string; nick: string; newNick: string; timestamp: string }
   | { type: 'topic'; channel: string; nick: string; topic: string; timestamp: string };
+
+/** State of the server's connection to the IRC network. */
+export type ConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+/** Events streamed from the server to browser clients over WebSocket. */
+export type ServerEvent =
+  | { type: 'message'; message: Message }
+  | { type: 'channel_event'; event: ChannelEvent }
+  | { type: 'connection'; state: ConnectionState }
+  | { type: 'error'; code: string; message: string };
+
+/** Commands sent from browser clients to the server over WebSocket. */
+export type ClientCommand =
+  | { type: 'send_message'; channel: string; text: string }
+  | { type: 'join_channel'; channel: string };
