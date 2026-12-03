@@ -1,5 +1,11 @@
 import { registerApi } from './api/routes.js';
-import { loadGatewayConfig, loadIrcConfig, loadLlmConfig, loadStoreConfig } from './config.js';
+import {
+  loadGatewayConfig,
+  loadIrcConfig,
+  loadLlmConfig,
+  loadShareConfig,
+  loadStoreConfig,
+} from './config.js';
 import { DigestService } from './digest/service.js';
 import { createGateway } from './gateway/gateway.js';
 import { IrcConnection } from './irc/connection.js';
@@ -11,12 +17,14 @@ const irc = loadIrcConfig(process.env);
 const gateway = loadGatewayConfig(process.env);
 const storeConfig = loadStoreConfig(process.env);
 const llmConfig = loadLlmConfig(process.env);
-if (!irc.ok || !gateway.ok || !storeConfig.ok || !llmConfig.ok) {
+const shareConfig = loadShareConfig(process.env);
+if (!irc.ok || !gateway.ok || !storeConfig.ok || !llmConfig.ok || !shareConfig.ok) {
   const errors = [
     ...(irc.ok ? [] : irc.error),
     ...(gateway.ok ? [] : gateway.error),
     ...(storeConfig.ok ? [] : storeConfig.error),
     ...(llmConfig.ok ? [] : llmConfig.error),
+    ...(shareConfig.ok ? [] : shareConfig.error),
   ];
   for (const message of errors) console.error(`Config error: ${message}`);
   process.exit(1);
@@ -40,7 +48,11 @@ const server = createGateway({
   backend: connection,
   allowedOrigins: gateway.value.allowedOrigins,
 });
-registerApi(server.app, store, { allowedOrigins: gateway.value.allowedOrigins, digest });
+registerApi(server.app, store, {
+  allowedOrigins: gateway.value.allowedOrigins,
+  digest,
+  share: { config: shareConfig.value },
+});
 
 const port = await server.listen(gateway.value.port, gateway.value.host);
 console.log(
@@ -51,6 +63,12 @@ console.log(
   llm === undefined
     ? 'Digest: offline fallback (LLM_API_KEY is not set)'
     : `Digest: ${provider} model ${model}`,
+);
+// Report only whether each webhook is set; the URLs are secrets.
+const configured = (url: string | undefined): string =>
+  url === undefined ? 'not configured' : 'configured';
+console.log(
+  `Share: Slack ${configured(shareConfig.value.slackWebhookUrl)}, Discord ${configured(shareConfig.value.discordWebhookUrl)} (dry runs always work)`,
 );
 connection.start();
 

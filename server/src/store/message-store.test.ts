@@ -192,9 +192,12 @@ describe('queries', () => {
       channel: '#general',
       title: 'question?',
       messageIds: [a?.id, b?.id],
+      participants: ['alice', 'bob'],
       startedAt: a?.timestamp,
       lastActivityAt: b?.timestamp,
     });
+    store.addMessage(msg('alice', 'thanks', 2 * MIN));
+    expect(store.getThreads('#general')[0]?.participants).toEqual(['alice', 'bob']);
     expect(store.getThread('nope')).toBeUndefined();
   });
 });

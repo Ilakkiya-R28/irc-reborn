@@ -114,3 +114,73 @@ export function loadLlmConfig(env: Env): Result<LlmConfig, string[]> {
   }
   return errors.length > 0 ? err(errors) : ok({ provider, apiKey, model, timeoutMs });
 }
+
+export interface ShareConfig {
+  slackWebhookUrl: string | undefined;
+  discordWebhookUrl: string | undefined;
+  timeoutMs: number;
+}
+
+const SLACK_HOSTS = new Set(['hooks.slack.com', 'hooks.slack-gov.com']);
+const DISCORD_HOSTS = new Set([
+  'discord.com',
+  'discordapp.com',
+  'canary.discord.com',
+  'ptb.discord.com',
+]);
+
+/**
+ * Check a webhook URL against the platform's host and path. Error messages never
+ * include the URL, because it contains a secret.
+ */
+function parseWebhookUrl(
+  name: string,
+  value: string | undefined,
+  hosts: ReadonlySet<string>,
+  pathPrefix: string,
+  example: string,
+  errors: string[],
+): string | undefined {
+  const trimmed = value?.trim();
+  if (trimmed === undefined || trimmed === '') return undefined;
+  try {
+    const url = new URL(trimmed);
+    if (
+      url.protocol === 'https:' &&
+      hosts.has(url.hostname) &&
+      url.pathname.startsWith(pathPrefix) &&
+      url.username === '' &&
+      url.password === ''
+    ) {
+      return url.href;
+    }
+  } catch {
+    // Reported below.
+  }
+  errors.push(`${name} must look like ${example}`);
+  return undefined;
+}
+
+/** Read SLACK_WEBHOOK_URL and DISCORD_WEBHOOK_URL. Both are optional. */
+export function loadShareConfig(env: Env): Result<ShareConfig, string[]> {
+  const errors: string[] = [];
+  const slackWebhookUrl = parseWebhookUrl(
+    'SLACK_WEBHOOK_URL',
+    env.SLACK_WEBHOOK_URL,
+    SLACK_HOSTS,
+    '/services/',
+    'https://hooks.slack.com/services/T000/B000/XXXX',
+    errors,
+  );
+  const discordWebhookUrl = parseWebhookUrl(
+    'DISCORD_WEBHOOK_URL',
+    env.DISCORD_WEBHOOK_URL,
+    DISCORD_HOSTS,
+    '/api/webhooks/',
+    'https://discord.com/api/webhooks/<id>/<token>',
+    errors,
+  );
+  return errors.length > 0
+    ? err(errors)
+    : ok({ slackWebhookUrl, discordWebhookUrl, timeoutMs: 10_000 });
+}

@@ -43,7 +43,22 @@ declare module 'irc-framework' {
     close: () => void;
     'nick in use': (event: { nick: string; reason: string }) => void;
     raw: (event: { line: string; from_server: boolean }) => void;
+    /** Rarely emitted: the net transport does not forward socket errors here. */
     'socket error': (error: Error) => void;
+    'socket connected': () => void;
+    /** Carries the last socket error (for example ECONNREFUSED), or false for a clean close. */
+    'socket close': (error: Error | false | undefined) => void;
+    'nick invalid': (event: { nick: string; reason: string }) => void;
+    /**
+     * A server ERROR line (`error: 'irc'`, sent before the server closes the link) or an
+     * error numeric such as `cannot_send_to_channel` or `no_such_nick`.
+     */
+    'irc error': (event: {
+      error: string;
+      reason?: string;
+      channel?: string;
+      nick?: string;
+    }) => void;
   }
 
   export class Client {
@@ -52,6 +67,7 @@ declare module 'irc-framework' {
     /** Send one raw line. A single string argument is written unchanged. */
     raw(line: string): void;
     join(channel: string, key?: string): void;
+    changeNick(nick: string): void;
     say(target: string, message: string): void;
     quit(message?: string): void;
     on<E extends keyof EventMap>(event: E, listener: EventMap[E]): this;

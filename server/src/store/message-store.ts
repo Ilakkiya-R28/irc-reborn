@@ -385,15 +385,14 @@ export class MessageStore {
   }
 
   private toThread(row: ThreadRow, messages?: readonly MessageRow[] | readonly Message[]): Thread {
-    const ids =
-      messages === undefined
-        ? (this.threadMessages.all(row.id) as MessageRow[]).map((m) => m.id)
-        : messages.map((m) => m.id);
+    // Rows are in time order, so the Set keeps nicks in order of first message.
+    const list = messages ?? (this.threadMessages.all(row.id) as MessageRow[]);
     return {
       id: row.id,
       channel: row.channel,
       title: row.title,
-      messageIds: ids,
+      messageIds: list.map((m) => m.id),
+      participants: [...new Set(list.map((m) => m.nick))],
       startedAt: row.started_at,
       lastActivityAt: row.last_activity_at,
     };

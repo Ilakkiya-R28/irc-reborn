@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { loadGatewayConfig, loadIrcConfig, loadLlmConfig, loadStoreConfig } from './config.js';
+import {
+  loadGatewayConfig,
+  loadIrcConfig,
+  loadLlmConfig,
+  loadShareConfig,
+  loadStoreConfig,
+} from './config.js';
 
 describe('loadIrcConfig', () => {
   it('uses dev server defaults', () => {
@@ -90,5 +96,54 @@ describe('loadLlmConfig', () => {
     const result = loadLlmConfig({ LLM_PROVIDER: 'gemini', LLM_TIMEOUT_MS: '5' });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toHaveLength(2);
+  });
+});
+
+describe('loadShareConfig', () => {
+  it('treats both webhooks as optional', () => {
+    expect(loadShareConfig({})).toEqual({
+      ok: true,
+      value: { slackWebhookUrl: undefined, discordWebhookUrl: undefined, timeoutMs: 10_000 },
+    });
+    expect(loadShareConfig({ SLACK_WEBHOOK_URL: '  ', DISCORD_WEBHOOK_URL: '' }).ok).toBe(true);
+  });
+
+  it('accepts Slack and Discord webhook URLs', () => {
+    expect(
+      loadShareConfig({
+        SLACK_WEBHOOK_URL: ' https://hooks.slack.com/services/T1/B2/abc ',
+        DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/tok',
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        slackWebhookUrl: 'https://hooks.slack.com/services/T1/B2/abc',
+        discordWebhookUrl: 'https://discord.com/api/webhooks/1/tok',
+        timeoutMs: 10_000,
+      },
+    });
+    expect(
+      loadShareConfig({ SLACK_WEBHOOK_URL: 'https://hooks.slack-gov.com/services/T/B/x' }).ok,
+    ).toBe(true);
+    expect(
+      loadShareConfig({ DISCORD_WEBHOOK_URL: 'https://discordapp.com/api/webhooks/1/t' }).ok,
+    ).toBe(true);
+  });
+
+  it.each([
+    ['SLACK_WEBHOOK_URL', 'http://hooks.slack.com/services/T/B/SECRET1'],
+    ['SLACK_WEBHOOK_URL', 'https://hooks.slack.com.evil.example/services/SECRET1'],
+    ['SLACK_WEBHOOK_URL', 'https://hooks.slack.com/api/SECRET1'],
+    ['SLACK_WEBHOOK_URL', 'https://user:pw@hooks.slack.com/services/SECRET1'],
+    ['DISCORD_WEBHOOK_URL', 'https://discord.gg/api/webhooks/SECRET1'],
+    ['DISCORD_WEBHOOK_URL', 'https://discord.com/channels/SECRET1'],
+    ['DISCORD_WEBHOOK_URL', 'not a url SECRET1'],
+  ])('rejects %s=%s without echoing it', (name, value) => {
+    const result = loadShareConfig({ [name]: value });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error[0]).toContain(name);
+      expect(result.error.join(' ')).not.toContain('SECRET1');
+    }
   });
 });

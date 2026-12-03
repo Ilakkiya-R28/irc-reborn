@@ -1,5 +1,9 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { ShareResult, ShareTarget, ShareTargets } from '@irc-reborn/shared';
+import type { ShareConfig } from '../config.js';
 import type { DigestService } from '../digest/service.js';
+import { formatDigestForDiscord, formatDigestForSlack } from '../share/format.js';
+import { postWebhook } from '../share/webhook.js';
 import type { MessageStore } from '../store/message-store.js';
 import type { Result } from '../result.js';
 import {
@@ -16,8 +20,12 @@ import {
 export interface ApiOptions {
   /** Browser origins allowed to call the API. */
   allowedOrigins: readonly string[];
-  /** Enables GET /api/digest. */
+  /** Enables GET /api/digest and the share endpoints. */
   digest?: DigestService | undefined;
+  /** Webhook settings for POST /api/digest/share. Without it, only dry runs work. */
+  share?: { config: ShareConfig; fetch?: typeof fetch } | undefined;
+  /** Logs one line per share. Never receives webhook URLs. */
+  log?: (message: string) => void;
 }
 
 const MAX_MESSAGE_LIMIT = 1000;
@@ -148,5 +156,109 @@ export function registerApi(app: FastifyInstance, store: MessageStore, options: 
         user: user.value,
       });
     });
+
+    const shareConfig = options.share?.config;
+    const webhookFor = (target: ShareTarget): string | undefined =>
+      target === 'slack' ? shareConfig?.slackWebhookUrl : shareConfig?.discordWebhookUrl;
+    const log =
+      options.log ??
+      ((message: string): void => {
+        console.log(message);
+      });
+
+    app.get('/api/digest/share', (): ShareTargets => ({
+      slack: { configured: webhookFor('slack') !== undefined },
+      discord: { configured: webhookFor('discord') !== undefined },
+    }));
+
+    app.post('/api/digest/share', async (request, reply) => {
+      const dryRun = parseDryRun((request.query as Query).dryRun);
+      const body = parseBody(request.body);
+      if (!dryRun.ok) return badRequest(reply, dryRun.error);
+      if (!body.ok) return badRequest(reply, body.error);
+      const channel = parseChannel(body.value.channel);
+      const since = parseSince(body.value.since);
+      const nick = body.value.nick === undefined ? undefined : parseNick(body.value.nick);
+      const target = parseTarget(body.value.target);
+      if (!channel.ok || !since.ok || nick?.ok === false || !target.ok) {
+        return badRequest(
+          reply,
+          firstError(channel, since, ...(nick ? [nick] : []), target) ?? 'Invalid request',
+        );
+      }
+
+      // Only the configured URL is ever used; any URL in the request body is ignored.
+      const url = webhookFor(target.value);
+      if (url === undefined && !dryRun.value) {
+        const variable = target.value === 'slack' ? 'SLACK_WEBHOOK_URL' : 'DISCORD_WEBHOOK_URL';
+        return reply.code(400).send({
+          error: {
+            code: 'webhook_not_configured',
+            message: `${target.value === 'slack' ? 'Slack' : 'Discord'} sharing is not configured. Set ${variable} on the server, or add ?dryRun=true to preview the payload.`,
+          },
+        });
+      }
+
+      const built = await digest.createDigest({
+        channel: channel.value,
+        nick: nick?.value ?? '',
+        since: since.value,
+        user: 'default',
+      });
+      const payload =
+        target.value === 'slack' ? formatDigestForSlack(built) : formatDigestForDiscord(built);
+      const summary: ShareResult['digest'] = {
+        id: built.id,
+        channel: built.channel,
+        source: built.source,
+        ...(built.fallbackReason === undefined ? {} : { fallbackReason: built.fallbackReason }),
+        messageCount: built.messageCount,
+        from: built.from,
+        to: built.to,
+      };
+
+      if (dryRun.value || url === undefined) {
+        const result: ShareResult = {
+          target: target.value,
+          dryRun: true,
+          sent: false,
+          digest: summary,
+          payload: { ...payload },
+        };
+        return result;
+      }
+
+      const sent = await postWebhook(target.value, url, payload, {
+        timeoutMs: shareConfig?.timeoutMs ?? 10_000,
+        ...(options.share?.fetch === undefined ? {} : { fetch: options.share.fetch }),
+      });
+      log(
+        `share target=${target.value} channel=${built.channel} sent=${String(sent.ok)}${sent.ok ? '' : ` code=${sent.error.code}`}`,
+      );
+      if (!sent.ok) {
+        return reply
+          .code(sent.error.code === 'webhook_timeout' ? 504 : 502)
+          .send({ error: { code: sent.error.code, message: sent.error.message } });
+      }
+      const result: ShareResult = {
+        target: target.value,
+        dryRun: false,
+        sent: true,
+        digest: summary,
+      };
+      return result;
+    });
   }
+}
+
+function parseDryRun(value: unknown): Result<boolean, string> {
+  if (value === undefined || value === 'false' || value === '0') return { ok: true, value: false };
+  if (value === 'true' || value === '1' || value === '') return { ok: true, value: true };
+  return { ok: false, error: 'dryRun must be true or false' };
+}
+
+function parseTarget(value: unknown): Result<ShareTarget, string> {
+  return value === 'slack' || value === 'discord'
+    ? { ok: true, value }
+    : { ok: false, error: 'target must be "slack" or "discord"' };
 }
