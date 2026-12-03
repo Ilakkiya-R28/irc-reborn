@@ -1,0 +1,30 @@
+{
+  "name": "@irc-reborn/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "irc:dev": "tsx scripts/dev-irc-server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@irc-reborn/shared": "*",
+    "better-sqlite3": "^12.0.0",
+    "fastify": "^5.0.0",
+    "irc-framework": "^4.14.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.0",
+    "@types/node": "^20.19.0",
+    "@types/ws": "^8.18.0",
+    "tsx": "^4.20.0"
+  }
+}
