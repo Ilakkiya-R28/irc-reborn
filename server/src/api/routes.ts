@@ -1,10 +1,12 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { DigestService } from '../digest/service.js';
 import type { MessageStore } from '../store/message-store.js';
 import type { Result } from '../result.js';
 import {
   parseBody,
   parseChannel,
   parseLimit,
+  parseNick,
   parseSearchQuery,
   parseSince,
   parseThreadId,
@@ -14,6 +16,8 @@ import {
 export interface ApiOptions {
   /** Browser origins allowed to call the API. */
   allowedOrigins: readonly string[];
+  /** Enables GET /api/digest. */
+  digest?: DigestService | undefined;
 }
 
 const MAX_MESSAGE_LIMIT = 1000;
@@ -125,4 +129,24 @@ export function registerApi(app: FastifyInstance, store: MessageStore, options: 
     const lastSeenAt = store.markRead(user.value, channel.value, at.value);
     return { channel: channel.value, lastSeenAt };
   });
+
+  const digest = options.digest;
+  if (digest !== undefined) {
+    app.get('/api/digest', async (request, reply) => {
+      const query = request.query as Query;
+      const channel = parseChannel(query.channel);
+      const nick = parseNick(query.nick);
+      const since = parseSince(query.since);
+      const user = parseUser(query.user);
+      if (!channel.ok || !nick.ok || !since.ok || !user.ok) {
+        return badRequest(reply, firstError(channel, nick, since, user) ?? 'Invalid request');
+      }
+      return digest.createDigest({
+        channel: channel.value,
+        nick: nick.value,
+        since: since.value,
+        user: user.value,
+      });
+    });
+  }
 }

@@ -1,5 +1,7 @@
 import { err, ok, type Result } from './result.js';
 import { isValidChannel, isValidNick } from './irc/validate.js';
+import { DEFAULT_MODELS } from './llm/providers.js';
+import type { LlmProvider } from './llm/types.js';
 
 export interface IrcConfig {
   host: string;
@@ -78,4 +80,37 @@ export interface StoreConfig {
 /** Read the SQLite path from DB_PATH. Use :memory: for a throwaway database. */
 export function loadStoreConfig(env: Env): Result<StoreConfig, string[]> {
   return ok({ dbPath: nonEmpty(env.DB_PATH, './data/irc-reborn.db') });
+}
+
+export interface LlmConfig {
+  provider: LlmProvider;
+  /** Undefined when LLM_API_KEY is not set; the digest then uses the offline fallback. */
+  apiKey: string | undefined;
+  model: string;
+  timeoutMs: number;
+}
+
+/** Read LLM settings: LLM_PROVIDER, LLM_API_KEY, LLM_MODEL and LLM_TIMEOUT_MS. */
+export function loadLlmConfig(env: Env): Result<LlmConfig, string[]> {
+  const errors: string[] = [];
+  const providerName = nonEmpty(env.LLM_PROVIDER, 'anthropic').toLowerCase();
+  let provider: LlmProvider = 'anthropic';
+  if (providerName === 'anthropic' || providerName === 'openai') provider = providerName;
+  else errors.push('LLM_PROVIDER must be "anthropic" or "openai"');
+
+  const key = env.LLM_API_KEY?.trim();
+  const apiKey = key === undefined || key === '' ? undefined : key;
+  const model = nonEmpty(env.LLM_MODEL, DEFAULT_MODELS[provider]);
+
+  let timeoutMs = 20_000;
+  const rawTimeout = env.LLM_TIMEOUT_MS?.trim();
+  if (rawTimeout !== undefined && rawTimeout !== '') {
+    const value = Number(rawTimeout);
+    if (!Number.isInteger(value) || value < 1000 || value > 120_000) {
+      errors.push('LLM_TIMEOUT_MS must be an integer between 1000 and 120000');
+    } else {
+      timeoutMs = value;
+    }
+  }
+  return errors.length > 0 ? err(errors) : ok({ provider, apiKey, model, timeoutMs });
 }

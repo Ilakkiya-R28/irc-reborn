@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadGatewayConfig, loadIrcConfig, loadStoreConfig } from './config.js';
+import { loadGatewayConfig, loadIrcConfig, loadLlmConfig, loadStoreConfig } from './config.js';
 
 describe('loadIrcConfig', () => {
   it('uses dev server defaults', () => {
@@ -57,5 +57,38 @@ describe('loadStoreConfig', () => {
       ok: true,
       value: { dbPath: './data/irc-reborn.db' },
     });
+  });
+});
+
+describe('loadLlmConfig', () => {
+  it('defaults to Anthropic with no key', () => {
+    expect(loadLlmConfig({})).toEqual({
+      ok: true,
+      value: {
+        provider: 'anthropic',
+        apiKey: undefined,
+        model: 'claude-haiku-5-5',
+        timeoutMs: 20_000,
+      },
+    });
+  });
+
+  it('reads provider, key, model and timeout, with a per-provider default model', () => {
+    expect(
+      loadLlmConfig({ LLM_PROVIDER: 'OpenAI', LLM_API_KEY: ' k ', LLM_TIMEOUT_MS: '5000' }),
+    ).toEqual({
+      ok: true,
+      value: { provider: 'openai', apiKey: 'k', model: 'gpt-6.1-terra', timeoutMs: 5000 },
+    });
+    expect(loadLlmConfig({ LLM_MODEL: 'claude-sonnet-5-5' })).toMatchObject({
+      value: { model: 'claude-sonnet-5-5' },
+    });
+    expect(loadLlmConfig({ LLM_API_KEY: '   ' })).toMatchObject({ value: { apiKey: undefined } });
+  });
+
+  it('rejects an unknown provider and a bad timeout', () => {
+    const result = loadLlmConfig({ LLM_PROVIDER: 'gemini', LLM_TIMEOUT_MS: '5' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toHaveLength(2);
   });
 });

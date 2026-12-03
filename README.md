@@ -63,6 +63,15 @@ Spec: `.kiro/specs/message-store-threads/`. Messages are saved to SQLite at `DB_
 
 Errors are `{"error":{"code","message"}}`. Browsers can call the API from the origins in `ALLOWED_ORIGINS`. There is no login yet, so read state belongs to a `user` name that defaults to `default`.
 
+## Catch-up digest
+
+Spec: `.kiro/specs/ai-digest/`. `GET /api/digest?channel=%23general&nick=alice&since=&user=` summarizes the messages since `since`. Without `since`, the window starts at the user's last-seen time for the channel, or 24 hours ago. The response is a `Digest` (see `shared/src/types.ts`) with key topics, decisions, open questions and messages addressed to `nick`. Each item links to message and thread ids.
+
+- `source: "llm"`: written by the model configured with `LLM_PROVIDER` (`anthropic` or `openai`), `LLM_API_KEY` and `LLM_MODEL`.
+- `source: "fallback"`: an offline extractive digest. `fallbackReason` says why: `no_api_key`, `llm_error`, `invalid_output` or `empty_window`.
+
+The server does not read `.env` itself, so export `LLM_API_KEY` before starting it. The key and the prompts are never logged. Each digest with a key costs one or two model calls.
+
 ## Scripts
 
 Run from the repository root.

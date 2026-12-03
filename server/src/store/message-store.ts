@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+﻿import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import type { ChannelSummary, Message, Thread, ThreadDetail } from '@irc-reborn/shared';
@@ -102,6 +102,8 @@ export class MessageStore {
   private readonly upsertRead: Database.Statement;
   private readonly readState: Database.Statement;
   private readonly channelList: Database.Statement;
+  private readonly windowMessages: Database.Statement;
+  private readonly threadsByIds: Database.Statement;
 
   constructor(
     private readonly db: Database.Database,
@@ -170,6 +172,17 @@ export class MessageStore {
     );
     this.readState = db.prepare(
       'SELECT last_seen_at FROM read_state WHERE user_id = ? AND channel = ?',
+    );
+    this.windowMessages = db.prepare(
+      `SELECT * FROM (
+         SELECT ${MESSAGE_COLUMNS}, ts_ms FROM messages
+         WHERE channel = @channel AND ts_ms > @since AND ts_ms <= @until
+         ORDER BY ts_ms DESC, id DESC LIMIT @limit
+       ) ORDER BY ts_ms, id`,
+    );
+    this.threadsByIds = db.prepare(
+      `SELECT id, channel, title, started_at, last_activity_at FROM threads
+       WHERE id IN (SELECT value FROM json_each(@ids))`,
     );
     this.channelList = db.prepare(
       `SELECT m.channel AS name,
@@ -287,6 +300,46 @@ export class MessageStore {
     return { thread: this.toThread(row, messages), messages };
   }
 
+  /**
+   * The newest `limit` messages in a channel with a timestamp in `(since, until]`,
+   * in time order. `truncated` is true when older messages in the window were left out.
+   */
+  getWindowMessages(
+    channel: string,
+    since: string,
+    until: string,
+    limit: number,
+  ): { messages: Message[]; truncated: boolean } {
+    const sinceMs = parseTime(since) ?? 0;
+    const untilMs = parseTime(until) ?? this.now().getTime();
+    const max = Math.max(Math.trunc(limit), 1);
+    const rows = this.windowMessages.all({
+      channel: channel.toLowerCase(),
+      since: sinceMs,
+      until: untilMs,
+      limit: max + 1,
+    }) as MessageRow[];
+    const truncated = rows.length > max;
+    // Rows are ascending, so the extra row (the oldest) is first.
+    return { messages: (truncated ? rows.slice(1) : rows).map(rowToMessage), truncated };
+  }
+
+  /**
+   * Threads with the given ids, without their message lists (messageIds is empty).
+   * Unknown ids are ignored.
+   */
+  getThreadsByIds(ids: readonly string[]): Thread[] {
+    if (ids.length === 0) return [];
+    const rows = this.threadsByIds.all({ ids: JSON.stringify([...new Set(ids)]) }) as ThreadRow[];
+    return rows.map((row) => ({
+      id: row.id,
+      channel: row.channel,
+      title: row.title,
+      messageIds: [],
+      startedAt: row.started_at,
+      lastActivityAt: row.last_activity_at,
+    }));
+  }
   /** Full-text search over message text and nick. Any input is accepted. */
   search(query: string, options: SearchOptions = {}): Message[] {
     const match = toFtsQuery(query);

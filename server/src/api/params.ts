@@ -1,5 +1,5 @@
 import { err, ok, type Result } from '../result.js';
-import { isValidChannel } from '../irc/validate.js';
+import { isValidChannel, isValidNick } from '../irc/validate.js';
 
 type Parsed<T> = Result<T, string>;
 
@@ -69,4 +69,11 @@ export function parseBody(value: unknown): Parsed<Record<string, unknown>> {
   if (value === undefined || value === null) return ok({});
   if (typeof value !== 'object' || Array.isArray(value)) return err('body must be a JSON object');
   return ok(value as Record<string, unknown>);
+}
+
+/** A required reader nick. */
+export function parseNick(value: unknown): Parsed<string> {
+  if (typeof value !== 'string' || !isValidNick(value))
+    return err('nick must be a valid IRC nickname');
+  return ok(value);
 }
