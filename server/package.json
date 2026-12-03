@@ -10,6 +10,7 @@
     "dev": "tsx watch src/index.ts",
     "irc:dev": "tsx scripts/dev-irc-server.ts",
     "smoke:ws": "tsx scripts/ws-smoke.ts",
+    "smoke:messages": "tsx scripts/send-test-messages.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",

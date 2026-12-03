@@ -53,3 +53,21 @@ export type ServerEvent =
 export type ClientCommand =
   | { type: 'send_message'; channel: string; text: string }
   | { type: 'join_channel'; channel: string };
+
+/** One channel in the channel list, with read state for one user. */
+export interface ChannelSummary {
+  name: string;
+  messageCount: number;
+  /** ISO 8601 timestamp of the newest message. */
+  lastMessageAt: string;
+  /** ISO 8601 timestamp the user last marked this channel as read. Absent if never. */
+  lastSeenAt?: string;
+  /** Messages newer than lastSeenAt (all messages if never read). */
+  unreadCount: number;
+}
+
+/** A thread together with its messages in timestamp order. */
+export interface ThreadDetail {
+  thread: Thread;
+  messages: Message[];
+}

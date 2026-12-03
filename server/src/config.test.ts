@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadGatewayConfig, loadIrcConfig } from './config.js';
+import { loadGatewayConfig, loadIrcConfig, loadStoreConfig } from './config.js';
 
 describe('loadIrcConfig', () => {
   it('uses dev server defaults', () => {
@@ -43,5 +43,19 @@ describe('loadGatewayConfig', () => {
 
   it('rejects an out-of-range port', () => {
     expect(loadGatewayConfig({ SERVER_PORT: '70000' }).ok).toBe(false);
+  });
+});
+
+describe('loadStoreConfig', () => {
+  it('defaults the database path and reads DB_PATH', () => {
+    expect(loadStoreConfig({})).toEqual({ ok: true, value: { dbPath: './data/irc-reborn.db' } });
+    expect(loadStoreConfig({ DB_PATH: ' /tmp/x.db ' })).toEqual({
+      ok: true,
+      value: { dbPath: '/tmp/x.db' },
+    });
+    expect(loadStoreConfig({ DB_PATH: '' })).toEqual({
+      ok: true,
+      value: { dbPath: './data/irc-reborn.db' },
+    });
   });
 });

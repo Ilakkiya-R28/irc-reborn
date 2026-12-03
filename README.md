@@ -48,6 +48,21 @@ Spec: `.kiro/specs/irc-protocol/`. The server connects to IRC with `irc-framewor
 
 Run both: `npm run irc:up` in one terminal, `npm run dev -w server` in another.
 
+## Message store and REST API
+
+Spec: `.kiro/specs/message-store-threads/`. Messages are saved to SQLite at `DB_PATH` (default `./data/irc-reborn.db`, relative to where the server starts; a migration runs at startup) and grouped into threads. Channel names are stored lower-cased.
+
+| Endpoint                                   | Purpose                                                |
+| ------------------------------------------ | ------------------------------------------------------ |
+| `GET /api/channels?user=`                  | Channels with message and unread counts                |
+| `GET /api/messages?channel=&since=&limit=` | Messages in time order. `since` is an ISO 8601 time    |
+| `GET /api/threads?channel=&since=&limit=`  | Threads, most recently active first                    |
+| `GET /api/threads/:id`                     | One thread with its messages                           |
+| `GET /api/search?q=&channel=&limit=`       | Full-text search                                       |
+| `POST /api/channels/:name/read`            | Body `{"user"?, "at"?}`. Encode the name: `%23general` |
+
+Errors are `{"error":{"code","message"}}`. Browsers can call the API from the origins in `ALLOWED_ORIGINS`. There is no login yet, so read state belongs to a `user` name that defaults to `default`.
+
 ## Scripts
 
 Run from the repository root.
@@ -81,6 +96,17 @@ QUIT, PING/PONG and nick changes. Channels are created on first JOIN and state l
 There is no auth, TLS or channel modes, so use it for development only.
 
 Connect with any IRC client to `localhost:6667`.
+
+Dev only: if a client sends a PRIVMSG or NOTICE with an `@time=<ISO 8601 UTC>` tag, the dev server
+relays that tag, and the gateway uses it as the message timestamp. This lets test scripts backdate
+messages. Real IRC servers set `time` themselves.
+
+Smoke scripts (run from the repo root with the dev IRC server and `npm run dev -w server` running):
+
+- `npm run smoke:ws -w server`: connects to the WebSocket gateway, prints events and sends one message.
+- `npm run smoke:messages -w server`: joins `#general` as `bob` (set `SMOKE_NICK` to change it) and
+  sends 10 backdated messages, including `alice: ...`, `@mentions` and a 15 minute gap. Check
+  `GET /api/threads?channel=%23general`: you should see two threads of five messages.
 
 ## Conventions
 

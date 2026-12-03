@@ -70,3 +70,12 @@ export function loadGatewayConfig(env: Env): Result<GatewayConfig, string[]> {
   );
   return errors.length > 0 ? err(errors) : ok({ host, port, allowedOrigins });
 }
+
+export interface StoreConfig {
+  dbPath: string;
+}
+
+/** Read the SQLite path from DB_PATH. Use :memory: for a throwaway database. */
+export function loadStoreConfig(env: Env): Result<StoreConfig, string[]> {
+  return ok({ dbPath: nonEmpty(env.DB_PATH, './data/irc-reborn.db') });
+}

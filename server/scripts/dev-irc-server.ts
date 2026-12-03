@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Minimal IRC server for local development. No external services or Docker needed.
  * Run with `npm run irc:dev` (listens on 127.0.0.1, port from IRC_PORT, default 6667).
  * Not suitable for production: no authentication, no TLS, no flood control.
@@ -46,17 +46,36 @@ interface Channel {
 interface ParsedLine {
   command: string;
   params: string[];
+  /**
+   * Client-supplied `time` tag (ISO 8601 UTC), relayed on PRIVMSG/NOTICE. Dev only: it lets
+   * test scripts simulate old messages. Real servers set `time` themselves.
+   */
+  time?: string;
 }
 
 const MAX_LINE_LENGTH = 8192;
 const NICK_PATTERN = /^[A-Za-z[\]\\`_^{|}][A-Za-z0-9[\]\\`_^{|}-]{0,29}$/;
 const CHANNEL_PATTERN = /^[#&][^\s,]{1,49}$/;
 
+/** A `time` tag value is relayed only if it is a plain ISO 8601 UTC timestamp. */
+const TIME_TAG_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+function timeTagOf(tags: string): string | undefined {
+  for (const tag of tags.split(';')) {
+    if (!tag.startsWith('time=')) continue;
+    const value = tag.slice('time='.length);
+    if (TIME_TAG_PATTERN.test(value) && !Number.isNaN(Date.parse(value))) return value;
+  }
+  return undefined;
+}
+
 export function parseLine(line: string): ParsedLine | undefined {
   let rest = line;
+  let time: string | undefined;
   if (rest.startsWith('@')) {
     const space = rest.indexOf(' ');
     if (space === -1) return undefined;
+    time = timeTagOf(rest.slice(1, space));
     rest = rest.slice(space + 1).trimStart();
   }
   if (rest.startsWith(':')) {
@@ -77,7 +96,7 @@ export function parseLine(line: string): ParsedLine | undefined {
   if (command === undefined) return undefined;
   params.push(...words);
   if (trailing !== undefined) params.push(trailing);
-  return { command: command.toUpperCase(), params };
+  return { command: command.toUpperCase(), params, ...(time === undefined ? {} : { time }) };
 }
 
 const fold = (name: string): string => name.toLowerCase();
@@ -292,7 +311,12 @@ export async function createDevIrcServer(options: DevIrcServerOptions = {}): Pro
     }
   };
 
-  const handleMessage = (client: Client, command: string, params: string[]): void => {
+  const handleMessage = (
+    client: Client,
+    command: string,
+    params: string[],
+    time: string | undefined,
+  ): void => {
     const [targets, text] = params;
     if (targets === undefined || targets === '') {
       numeric(client, '411', `:No recipient given (${command})`);
@@ -303,7 +327,8 @@ export async function createDevIrcServer(options: DevIrcServerOptions = {}): Pro
       return;
     }
     for (const target of targets.split(',')) {
-      const line = `:${mask(client)} ${command} ${target} :${text}`;
+      const tags = time === undefined ? '' : `@time=${time} `;
+      const line = `${tags}:${mask(client)} ${command} ${target} :${text}`;
       if (target.startsWith('#') || target.startsWith('&')) {
         const channel = channels.get(fold(target));
         if (!channel) numeric(client, '403', `${target} :No such channel`);
@@ -346,7 +371,7 @@ export async function createDevIrcServer(options: DevIrcServerOptions = {}): Pro
   const handleLine = (client: Client, raw: string): void => {
     const parsed = parseLine(raw);
     if (!parsed) return;
-    const { command, params } = parsed;
+    const { command, params, time } = parsed;
     log('<-', nickOf(client), raw);
 
     switch (command) {
@@ -382,7 +407,7 @@ export async function createDevIrcServer(options: DevIrcServerOptions = {}): Pro
         return;
       case 'PRIVMSG':
       case 'NOTICE':
-        handleMessage(client, command, params);
+        handleMessage(client, command, params, time);
         return;
       case 'TOPIC':
         handleTopic(client, params);

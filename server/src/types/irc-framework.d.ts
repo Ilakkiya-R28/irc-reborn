@@ -41,7 +41,7 @@ declare module 'irc-framework' {
     userlist: (event: UserListEvent) => void;
     privmsg: (event: MessageEvent) => void;
     close: () => void;
-    nick_in_use: (event: { nick: string }) => void;
+    'nick in use': (event: { nick: string; reason: string }) => void;
     raw: (event: { line: string; from_server: boolean }) => void;
     'socket error': (error: Error) => void;
   }
