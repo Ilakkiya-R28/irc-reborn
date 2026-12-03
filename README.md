@@ -113,9 +113,11 @@ messages. Real IRC servers set `time` themselves.
 Smoke scripts (run from the repo root with the dev IRC server and `npm run dev -w server` running):
 
 - `npm run smoke:ws -w server`: connects to the WebSocket gateway, prints events and sends one message.
-- `npm run smoke:messages -w server`: joins `#general` as `bob` (set `SMOKE_NICK` to change it) and
-  sends 10 backdated messages, including `alice: ...`, `@mentions` and a 15 minute gap. Check
-  `GET /api/threads?channel=%23general`: you should see two threads of five messages.
+- `npm run smoke:messages -w server`: joins `#general` as `alice` (set `SMOKE_NICK` to change it)
+  and sends 12 backdated messages in three topics, including `bob: ...`, `@mentions`, questions and
+  "we agreed to ship on Friday". Check `GET /api/threads?channel=%23general`: you should see three
+  threads (5, 4 and 3 messages). `GET /api/digest?channel=%23general&nick=bob` lists the messages
+  addressed to bob.
 
 ## Conventions
 

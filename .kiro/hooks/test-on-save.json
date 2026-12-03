@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run related tests on save",
+      "trigger": "PostFileSave",
+      "description": "When a file under server/src or shared/src is saved, run the related Vitest tests and report failures without changing code.",
+      "matcher": "(^|[\\\\/])(server|shared)[\\\\/]src[\\\\/]",
+      "action": {
+        "type": "agent",
+        "prompt": "A file under server/src or shared/src was just saved. Run the tests related to it and report the result. Use the file(s) you just saved as the saved path.\n\n- File in server/src: from the workspace root run `npx vitest related <saved path> --run --passWithNoTests`. Vitest finds the test files that import it, directly or indirectly.\n- File in shared/src: the server uses the built package (shared/dist), so run `npm run build -w shared`, then `npm run test -w server`. shared has no tests of its own.\n- Run the commands one at a time (this is Windows PowerShell; do not chain with &&).\n\nReport:\n- All passed: one line with the number of test files and tests.\n- Any failed: list each failing test with its file, test name and the assertion message or error, then stop.\n- The build or test command itself failed to run: say so with the error.\n\nOnly report. Do not edit code or tests to make them pass unless the user asks."
+      }
+    }
+  ]
+}

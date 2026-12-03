@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Sync README Features with spec tasks",
+      "trigger": "PostFileSave",
+      "description": "When a tasks.md under .kiro/specs is saved, rewrite the Features section of README.md to list the completed tasks of every spec.",
+      "matcher": "(^|[\\\\/])\\.kiro[\\\\/]specs[\\\\/][^\\\\/]+[\\\\/]tasks\\.md$",
+      "action": {
+        "type": "agent",
+        "prompt": "A tasks.md file under .kiro/specs/ was just saved. Update the \"## Features\" section of README.md so it matches the completed tasks of all specs.\n\n1. Read every .kiro/specs/*/tasks.md. A task is completed when its line starts with `- [x]` (unchecked `- [ ]` tasks are not features yet).\n2. Build the section: one `### <spec folder name>` subsection per spec that has at least one completed task, in alphabetical order by folder name. Under each, one short bullet per completed task in plain language. Drop task numbers and \"(requirement ...)\" references, and keep code names in backticks. Leave out specs with no completed tasks.\n3. In README.md, replace everything between the `## Features` heading and the next `## ` heading with the new content. If README.md has no `## Features` section, add one right before the first `## ` heading.\n4. Do not change any other part of README.md. If the result is identical to what is there, leave the file untouched.\n5. Run `npx prettier --write README.md`, then reply in one line with which specs are listed and how many tasks.\n\nEditing README.md does not re-trigger this hook, because the hook only fires for tasks.md files."
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Lint and type check on save",
+      "trigger": "PostFileSave",
+      "description": "When a .ts or .tsx file is saved, run ESLint and the TypeScript type check for its package, fix simple issues automatically, and report what is left.",
+      "matcher": "\\.(ts|tsx)$",
+      "action": {
+        "type": "agent",
+        "prompt": "A .ts or .tsx file was just saved. Lint and type check it, fix simple issues, and report the rest. Use the file(s) you just saved. Skip anything under node_modules or dist.\n\nLoop guard: if this hook fired because of edits you made while handling this same hook, do not start over. Rerun the two checks once to confirm, report, and stop.\n\nSteps (Windows PowerShell; run commands one at a time, do not chain with &&):\n1. From the workspace root run `npx eslint --fix <saved path>`, then `npx prettier --write <saved path>`.\n2. Run the type check for the file's package only: `npm run typecheck -w server`, `-w web`, `-w mcp-server` or `-w shared`. For a file in shared/src, also run `npm run build -w shared` and then `npm run typecheck -w server`, because the server uses shared's build. For root files such as eslint.config.js, run only ESLint.\n3. Fix only simple, safe problems that remain: unused imports or variables, a missing `.js` extension on a relative import in server, shared or mcp-server, a missing return type, an obvious type annotation, `||` that should be `??`, and similar mechanical fixes.\n   - Do not change behavior, public APIs or test expectations.\n   - Do not add `any`, `@ts-ignore`, `@ts-expect-error` or `eslint-disable` comments.\n   - Do not upgrade or add dependencies.\n4. Rerun ESLint on the file and the same type check once.\n5. Report in a few lines: what you fixed, and any remaining errors with file:line and message that need a real decision. If everything is clean, say so in one line."
+      }
+    }
+  ]
+}

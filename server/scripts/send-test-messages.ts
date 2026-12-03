@@ -1,12 +1,14 @@
 /**
- * Send a short scripted conversation to #general on the dev IRC server, for checking
- * persistence and thread grouping by hand.
+ * Send a short, realistic conversation to #general on the dev IRC server, for checking
+ * persistence, thread grouping and the catch-up digest by hand.
  *
- * Connects as a second nick (default `bob`, override with SMOKE_NICK), joins #general and
- * sends 10 messages, including a nick-addressed reply (`alice: ...`) and an `@mention`.
- * Each message carries a backdated `time` tag so the conversation has a 15-minute gap
- * between messages 5 and 6. The dev IRC server relays that tag (dev only) and the
- * gateway uses it as the message timestamp, so the gap should split two threads.
+ * Connects as a second nick (default `alice`, override with SMOKE_NICK), joins #general and
+ * sends 12 messages across three topics. They include a nick-addressed reply (`bob: ...`),
+ * `@mentions`, questions, and a decision ("we agreed to ship on Friday").
+ *
+ * Each message carries a backdated `time` tag, with more than 10 minutes between topics,
+ * so each topic becomes its own thread. The dev IRC server relays that tag (dev only) and
+ * the gateway uses it as the message timestamp.
  *
  * Needs `npm run irc:up`, plus `npm run dev -w server` if you want the messages stored:
  * only channel members receive them. Run with `npm run smoke:messages -w server`.
@@ -21,18 +23,23 @@ const MINUTE = 60_000;
 const SEND_INTERVAL_MS = 150;
 const TIMEOUT_MS = 15_000;
 
-/** Minutes after the first message, and the text. Messages 5 and 6 are 15 minutes apart. */
+/** Minutes after the first message, and the text. Topics are 16 and 17 minutes apart. */
 const SCRIPT: readonly (readonly [number, string])[] = [
-  [0, 'has anyone looked at the flaky deploy job?'],
-  [1, 'alice: you changed the CI config last week, any ideas?'],
-  [2, 'I think the cache step is timing out'],
-  [3, '@alice could you check the runner logs when you have a minute?'],
-  [4, "ok, I'll open an issue for it"],
-  [19, 'new topic: lunch plans for friday?'],
-  [20, 'thinking of the noodle place on 5th'],
-  [21, 'alice: are you in?'],
-  [22, "@carol you too, if you're around"],
-  [23, "I'll book a table for 4"],
+  // Topic 1: a failed deploy.
+  [0, 'morning all, the staging deploy failed again overnight'],
+  [1, 'bob: did your migration change touch the users table?'],
+  [2, 'looks like the migration timed out after 30 seconds'],
+  [3, 'can someone with prod access check for a lock on that table? @carol maybe?'],
+  [4, "I'll bump the timeout and rerun the deploy"],
+  // Topic 2: the release.
+  [20, 'release check: is everything for v2.3 merged?'],
+  [21, 'the changelog still needs the API notes'],
+  [22, 'ok, we agreed to ship on Friday'],
+  [23, '@bob can you tag the release once CI is green?'],
+  // Topic 3: team lunch.
+  [40, 'unrelated: team lunch next week, any preferences?'],
+  [41, 'the ramen place on Market St got good reviews'],
+  [42, "I'll send a calendar invite for Wednesday"],
 ];
 
 const config = loadIrcConfig(process.env);
@@ -41,7 +48,7 @@ if (!config.ok) {
   process.exit(1);
 }
 const requestedNick = process.env.SMOKE_NICK?.trim();
-const nick = requestedNick === undefined || requestedNick === '' ? 'bob' : requestedNick;
+const nick = requestedNick === undefined || requestedNick === '' ? 'alice' : requestedNick;
 if (!isValidNick(nick)) {
   console.error(`SMOKE_NICK is not a valid nick: ${nick}`);
   process.exit(1);
@@ -106,7 +113,7 @@ client.on('join', (event) => {
         if (index === lines.length - 1) {
           finish(
             0,
-            `Sent ${String(lines.length)} messages. Gap of 15 minutes between messages 5 and 6.`,
+            `Sent ${String(lines.length)} messages in 3 topics, backdated over 43 minutes.`,
           );
         }
       },
